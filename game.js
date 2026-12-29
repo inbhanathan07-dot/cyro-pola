@@ -11,6 +11,82 @@
   const hudScore = document.getElementById('hud-score');
   const btnReset = document.getElementById('btn-reset');
   const btnPause = document.getElementById('btn-pause');
+  const btnMute = document.getElementById('btn-mute');
+  const volumeSlider = document.getElementById('volume-slider');
+
+  // Web Audio API Synthesizer
+  let audioCtx = null;
+  let masterGain = null;
+  let isMuted = false;
+  let volume = 0.5;
+  let bgmStarted = false;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = isMuted ? 0 : volume;
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!bgmStarted) {
+      bgmStarted = true;
+      startAmbientMusic();
+    }
+  }
+
+  function startAmbientMusic() {
+    if (!audioCtx || !masterGain) return;
+    const freqs = [110, 164.81, 220];
+    freqs.forEach((f) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      g.gain.value = 0.04;
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start();
+    });
+  }
+
+  function playTone(freq, dur, type = 'sine', gainVal = 0.2, slideTo = null) {
+    if (!audioCtx || !masterGain || isMuted) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    g.gain.setValueAtTime(gainVal, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  function sfxRotate() {
+    playTone(520, 0.08, 'triangle', 0.18, 780);
+  }
+
+  function sfxAlign() {
+    playTone(587.33, 0.18, 'sine', 0.22);
+    setTimeout(() => playTone(880, 0.28, 'sine', 0.22), 90);
+  }
+
+  function sfxFracture() {
+    playTone(180, 0.35, 'sawtooth', 0.25, 55);
+    setTimeout(() => playTone(120, 0.25, 'square', 0.18, 45), 60);
+  }
+
+  function sfxVictory() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      setTimeout(() => playTone(f, 0.26, 'triangle', 0.22), idx * 95);
+    });
+  }
 
   const overlay = document.getElementById('overlay');
   const overlayTitle = document.getElementById('overlay-title');
@@ -394,6 +470,7 @@
     }
     el.angle = nextAngle;
     movesLeft = Math.max(0, movesLeft - 1);
+    sfxRotate();
     traceBeam();
     updateHUD();
     if (movesLeft === 0 && !sensorHit.aligned) {
@@ -521,6 +598,7 @@
     // Check brittle frost fracture hazards
     for (const h of levelData.hazards) {
       if (Math.hypot(player.x - h.x, player.y - h.y) < player.radius + h.r - 4) {
+        sfxFracture();
         spawnParticles(player.x, player.y, '#fb7185', 22);
         gameState = STATE.GAME_OVER;
         showOverlay(
@@ -644,6 +722,7 @@
     if (sensorHit.aligned) {
       if (!objectiveRefunded) {
         objectiveRefunded = true;
+        sfxAlign();
         const refund = 2;
         movesLeft += refund;
         spawnParticles(levelData.sensor.x, levelData.sensor.y, '#34d399', 18);
@@ -662,6 +741,7 @@
         spawnParticles(levelData.sensor.x, levelData.sensor.y, '#34d399', 2);
       }
       if (lockTimer >= 0.75) {
+        sfxVictory();
         const bonus = Math.round(coolant * 10);
         score += 250 + bonus;
         if (currentLevelIdx < LEVELS.length - 1) {
@@ -1431,7 +1511,25 @@
     }
   });
 
+  btnMute.addEventListener('click', () => {
+    initAudio();
+    isMuted = !isMuted;
+    btnMute.textContent = isMuted ? 'Unmute' : 'Mute';
+    if (masterGain && audioCtx) {
+      masterGain.gain.setValueAtTime(isMuted ? 0 : volume, audioCtx.currentTime);
+    }
+  });
+
+  volumeSlider.addEventListener('input', (e) => {
+    initAudio();
+    volume = parseFloat(e.target.value);
+    if (masterGain && audioCtx && !isMuted) {
+      masterGain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    }
+  });
+
   overlayBtn.addEventListener('click', () => {
+    initAudio();
     if (gameState === STATE.MENU) {
       currentLevelIdx = 0;
       score = 0;
