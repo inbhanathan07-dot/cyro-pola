@@ -79,9 +79,9 @@
         { x: 580, y: 240, w: 28, h: 160 },
       ],
       hazards: [
-        { x: 190, y: 320, r: 28 },
-        { x: 520, y: 350, r: 30 },
-        { x: 690, y: 280, r: 28 },
+        { x: 190, y: 320, r: 28, ampX: 0, ampY: 90, freq: 1.6, phase: 0 },
+        { x: 520, y: 350, r: 30, ampX: 0, ampY: 85, freq: 1.8, phase: 1.5 },
+        { x: 690, y: 280, r: 28, ampX: 65, ampY: 0, freq: 2.0, phase: 0.7 },
       ],
     },
     {
@@ -193,7 +193,11 @@
       sensor: { ...src.sensor },
       elements: src.elements.map((e) => ({ ...e, displayAngle: e.angle })),
       walls: src.walls.map((w) => ({ ...w })),
-      hazards: (src.hazards || []).map((h) => ({ ...h })),
+      hazards: (src.hazards || []).map((h) => ({
+        ...h,
+        baseX: h.x,
+        baseY: h.y,
+      })),
     };
     coolant = 100;
     movesLeft = src.maxMoves || 10;
@@ -507,6 +511,16 @@
     }
 
     if (gameState !== STATE.PLAYING) return;
+
+    // Update cycling brittle frost fracture hazards
+    for (const h of levelData.hazards) {
+      if (h.ampX) {
+        h.x = h.baseX + Math.sin(animTime * (h.freq || 1.5) + (h.phase || 0)) * h.ampX;
+      }
+      if (h.ampY) {
+        h.y = h.baseY + Math.sin(animTime * (h.freq || 1.5) + (h.phase || 0)) * h.ampY;
+      }
+    }
 
     updatePlayer(dt);
 
