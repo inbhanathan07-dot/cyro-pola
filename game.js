@@ -59,6 +59,9 @@
       ],
       walls: [],
       hazards: [],
+      valves: [
+        { x: 300, y: 420, angle: 0, displayAngle: 0, targetIdx: 0, label: 'VALVE A' },
+      ],
     },
     {
       name: 'Chamber 2: Dual Polariscope Array',
@@ -82,6 +85,10 @@
         { x: 190, y: 320, r: 28, ampX: 0, ampY: 90, freq: 1.6, phase: 0 },
         { x: 520, y: 350, r: 30, ampX: 0, ampY: 85, freq: 1.8, phase: 1.5 },
         { x: 690, y: 280, r: 28, ampX: 65, ampY: 0, freq: 2.0, phase: 0.7 },
+      ],
+      valves: [
+        { x: 190, y: 460, angle: 0, displayAngle: 0, targetIdx: 1, label: 'VALVE A' },
+        { x: 620, y: 220, angle: 0, displayAngle: 0, targetIdx: 4, label: 'VALVE B' },
       ],
     },
     {
@@ -181,6 +188,7 @@
     walkPhase: 0,
     moving: false,
     nearElementIdx: -1,
+    nearValveIdx: -1,
   };
 
   function loadLevel(idx) {
@@ -198,6 +206,7 @@
         baseX: h.x,
         baseY: h.y,
       })),
+      valves: (src.valves || []).map((v) => ({ ...v })),
     };
     coolant = 100;
     movesLeft = src.maxMoves || 10;
@@ -211,6 +220,7 @@
     player.vx = 0;
     player.vy = 0;
     player.nearElementIdx = -1;
+    player.nearValveIdx = -1;
     traceBeam();
     updateHUD();
   }
@@ -477,6 +487,14 @@
     // Find nearest rotatable optical element within interaction range
     let bestIdx = -1;
     let bestDist = 56;
+    for (let i = 0; i < levelData.valves.length; i++) {
+      const v = levelData.valves[i];
+      if (Math.hypot(mx - v.x, my - v.y) <= 26) {
+        activateValve(v, 45);
+        return;
+      }
+    }
+
     for (let i = 0; i < levelData.elements.length; i++) {
       const el = levelData.elements[i];
       if (!el.rotatable) continue;
@@ -488,6 +506,19 @@
     }
     player.nearElementIdx = bestIdx;
     if (bestIdx !== -1) selectedIdx = bestIdx;
+
+    // Find nearest interactive frost valve
+    let bestValve = -1;
+    let bestValveDist = 52;
+    for (let i = 0; i < levelData.valves.length; i++) {
+      const v = levelData.valves[i];
+      const d = Math.hypot(player.x - v.x, player.y - v.y);
+      if (d < bestValveDist) {
+        bestValveDist = d;
+        bestValve = i;
+      }
+    }
+    player.nearValveIdx = bestValve;
   }
 
   function update(dt) {
@@ -529,6 +560,11 @@
       if (el.displayAngle === undefined) el.displayAngle = el.angle;
       let diff = ((el.angle - el.displayAngle + 540) % 360) - 180;
       el.displayAngle = (el.displayAngle + diff * Math.min(1, 16 * dt) + 360) % 360;
+    }
+    for (const v of levelData.valves) {
+      if (v.displayAngle === undefined) v.displayAngle = v.angle;
+      let diff = ((v.angle - v.displayAngle + 540) % 360) - 180;
+      v.displayAngle = (v.displayAngle + diff * Math.min(1, 16 * dt) + 360) % 360;
     }
 
     coolant -= levelData.coolantDrain * dt;
@@ -811,6 +847,78 @@
         }
       }
       ctx.restore();
+    }
+  }
+
+  function activateValve(v, deltaDeg) {
+    if (!v) return;
+    v.angle = (v.angle + deltaDeg + 360) % 360;
+    const targetEl = levelData.elements[v.targetIdx];
+    if (targetEl) {
+      rotateElement(targetEl, deltaDeg);
+      spawnParticles(v.x, v.y, '#67e8f9', 8);
+      spawnParticles(targetEl.x, targetEl.y, '#38bdf8', 6);
+    }
+  }
+
+  function drawValves() {
+    for (let i = 0; i < levelData.valves.length; i++) {
+      const v = levelData.valves[i];
+      const targetEl = levelData.elements[v.targetIdx];
+
+      // Draw cryo-conduit line connecting valve to its corresponding filter
+      if (targetEl) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(v.x, v.y);
+        ctx.lineTo(targetEl.x, targetEl.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.rotate((v.displayAngle !== undefined ? v.displayAngle : v.angle) * DEG);
+
+      // Valve wheel
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.35)';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Valve spokes
+      ctx.strokeStyle = '#cffafe';
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 3; s++) {
+        const a = (s * 120) * DEG;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * 16, Math.sin(a) * 16);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#a5f3fc';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(v.label || 'VALVE', v.x, v.y + 30);
+
+      if (i === player.nearValveIdx && gameState === STATE.PLAYING) {
+        ctx.fillStyle = 'rgba(14, 25, 41, 0.9)';
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 1;
+        ctx.fillRect(v.x - 32, v.y - 38, 64, 18);
+        ctx.strokeRect(v.x - 32, v.y - 38, 64, 18);
+        ctx.fillStyle = '#cffafe';
+        ctx.fillText('[E] Valve', v.x, v.y - 25);
+      }
     }
   }
 
@@ -1098,6 +1206,7 @@
     if (levelData) {
       drawIceBridges();
       drawHazards();
+      drawValves();
       drawBeams();
       drawElements();
       drawPlayer();
@@ -1154,6 +1263,14 @@
     const mx = (e.clientX - rect.left) * scaleX;
     const my = (e.clientY - rect.top) * scaleY;
 
+    for (let i = 0; i < levelData.valves.length; i++) {
+      const v = levelData.valves[i];
+      if (Math.hypot(mx - v.x, my - v.y) <= 26) {
+        activateValve(v, 45);
+        return;
+      }
+    }
+
     for (let i = 0; i < levelData.elements.length; i++) {
       const el = levelData.elements[i];
       if (Math.hypot(mx - el.x, my - el.y) <= 30) {
@@ -1201,6 +1318,10 @@
 
     const step = e.shiftKey ? 15 : 45;
     if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
+      if (player.nearValveIdx !== -1) {
+        activateValve(levelData.valves[player.nearValveIdx], step);
+        return;
+      }
       const targetIdx = player.nearElementIdx !== -1 ? player.nearElementIdx : selectedIdx;
       const el = levelData.elements[targetIdx];
       if (el) {
