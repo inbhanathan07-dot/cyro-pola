@@ -5,6 +5,7 @@
   const ctx = canvas.getContext('2d');
 
   const hudLevel = document.getElementById('hud-level');
+  const hudMoves = document.getElementById('hud-moves');
   const hudCoolantBar = document.getElementById('hud-coolant-bar');
   const hudCoolantText = document.getElementById('hud-coolant-text');
   const hudScore = document.getElementById('hud-score');
@@ -47,6 +48,7 @@
     {
       name: 'Chamber 1: First Reflection',
       coolantDrain: 2.2,
+      maxMoves: 6,
       emitter: { x: 120, y: 290, dir: 0, pol: 0 },
       sensor: { x: 820, y: 150, targetPol: 0, radius: 26 },
       elements: [
@@ -58,6 +60,7 @@
     {
       name: 'Chamber 2: Malus Alignment',
       coolantDrain: 2.6,
+      maxMoves: 8,
       emitter: { x: 120, y: 440, dir: 0, pol: 0 },
       sensor: { x: 820, y: 140, targetPol: 45, radius: 26 },
       elements: [
@@ -72,6 +75,7 @@
     {
       name: 'Chamber 3: Cryo-Waveplate',
       coolantDrain: 3.0,
+      maxMoves: 10,
       emitter: { x: 120, y: 150, dir: 0, pol: 0 },
       sensor: { x: 820, y: 430, targetPol: 90, radius: 26 },
       elements: [
@@ -87,6 +91,7 @@
     {
       name: 'Chamber 4: Birefringent Maze',
       coolantDrain: 3.4,
+      maxMoves: 14,
       emitter: { x: 120, y: 460, dir: 0, pol: 45 },
       sensor: { x: 840, y: 460, targetPol: 135, radius: 26 },
       elements: [
@@ -107,6 +112,7 @@
     {
       name: 'Chamber 5: Absolute Zero Lock',
       coolantDrain: 3.8,
+      maxMoves: 16,
       emitter: { x: 110, y: 120, dir: 0, pol: 0 },
       sensor: { x: 110, y: 460, targetPol: 135, radius: 26 },
       elements: [
@@ -127,6 +133,7 @@
   let currentLevelIdx = 0;
   let score = 0;
   let coolant = 100;
+  let movesLeft = 10;
   let selectedIdx = 0;
   let levelData = null;
   let beamSegments = [];
@@ -161,6 +168,7 @@
       walls: src.walls.map((w) => ({ ...w })),
     };
     coolant = 100;
+    movesLeft = src.maxMoves || 10;
     selectedIdx = 0;
     lockTimer = 0;
     particles = [];
@@ -175,6 +183,8 @@
 
   function updateHUD() {
     hudLevel.textContent = `${currentLevelIdx + 1} / ${LEVELS.length}`;
+    hudMoves.textContent = String(movesLeft);
+    hudMoves.style.color = movesLeft <= 2 ? '#fb7185' : '#e2e8f0';
     const c = Math.max(0, Math.round(coolant));
     hudCoolantBar.style.width = `${c}%`;
     hudCoolantText.textContent = `${c}%`;
@@ -332,9 +342,19 @@
   }
 
   function rotateElement(el, deltaDeg) {
-    if (!el || !el.rotatable) return;
+    if (!el || !el.rotatable || movesLeft <= 0) return;
     el.angle = (el.angle + deltaDeg + 360) % 360;
+    movesLeft = Math.max(0, movesLeft - 1);
     traceBeam();
+    updateHUD();
+    if (movesLeft === 0 && !sensorHit.aligned) {
+      gameState = STATE.GAME_OVER;
+      showOverlay(
+        'OUT OF MOVES',
+        'Rotation budget exhausted before the polariscope stabilized.',
+        'Retry Chamber'
+      );
+    }
   }
 
   function spawnParticles(x, y, color, count = 12) {
