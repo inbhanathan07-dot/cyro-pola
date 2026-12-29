@@ -136,6 +136,20 @@
   let animTime = 0;
   let lastTime = 0;
 
+  const keys = {};
+  const player = {
+    x: 120,
+    y: 360,
+    vx: 0,
+    vy: 0,
+    radius: 15,
+    speed: 230,
+    facing: 0,
+    walkPhase: 0,
+    moving: false,
+    nearElementIdx: -1,
+  };
+
   function loadLevel(idx) {
     const src = LEVELS[idx];
     levelData = {
@@ -150,6 +164,11 @@
     selectedIdx = 0;
     lockTimer = 0;
     particles = [];
+    player.x = Math.max(48, src.emitter.x);
+    player.y = Math.min(canvas.height - 48, src.emitter.y + 65);
+    player.vx = 0;
+    player.vy = 0;
+    player.nearElementIdx = -1;
     traceBeam();
     updateHUD();
   }
@@ -333,6 +352,75 @@
     }
   }
 
+  function resolveCircleAABB(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= r * r || distSq === 0) return { x: cx, y: cy };
+    const dist = Math.sqrt(distSq);
+    const overlap = r - dist;
+    return {
+      x: cx + (dx / dist) * overlap,
+      y: cy + (dy / dist) * overlap,
+    };
+  }
+
+  function updatePlayer(dt) {
+    let ix = 0;
+    let iy = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+
+    const len = Math.hypot(ix, iy);
+    if (len > 0) {
+      ix /= len;
+      iy /= len;
+      player.facing = Math.atan2(iy, ix);
+      player.moving = true;
+      player.walkPhase += dt * 12;
+    } else {
+      player.moving = false;
+    }
+
+    const accel = 14;
+    player.vx += (ix * player.speed - player.vx) * Math.min(1, accel * dt);
+    player.vy += (iy * player.speed - player.vy) * Math.min(1, accel * dt);
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Keep inside vault pipe boundaries
+    const margin = 26 + player.radius;
+    player.x = Math.max(margin, Math.min(canvas.width - margin, player.x));
+    player.y = Math.max(margin, Math.min(canvas.height - margin, player.y));
+
+    // Collide with ice walls
+    for (const w of levelData.walls) {
+      const res = resolveCircleAABB(player.x, player.y, player.radius, w);
+      player.x = res.x;
+      player.y = res.y;
+    }
+
+    // Find nearest rotatable optical element within interaction range
+    let bestIdx = -1;
+    let bestDist = 56;
+    for (let i = 0; i < levelData.elements.length; i++) {
+      const el = levelData.elements[i];
+      if (!el.rotatable) continue;
+      const d = Math.hypot(player.x - el.x, player.y - el.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    player.nearElementIdx = bestIdx;
+    if (bestIdx !== -1) selectedIdx = bestIdx;
+  }
+
   function update(dt) {
     animTime += dt;
 
@@ -346,6 +434,8 @@
     }
 
     if (gameState !== STATE.PLAYING) return;
+
+    updatePlayer(dt);
 
     coolant -= levelData.coolantDrain * dt;
     if (coolant <= 0) {
@@ -687,6 +777,64 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawPlayer() {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Subtle cryo-suit ground shadow
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 13, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bob = player.moving ? Math.sin(player.walkPhase * 2) * 2 : Math.sin(animTime * 3) * 0.8;
+    const legSwing = player.moving ? Math.sin(player.walkPhase) * 5 : 0;
+
+    // Animated boots
+    ctx.fillStyle = '#0f2942';
+    ctx.fillRect(-7, 6 + legSwing * 0.5, 5, 7);
+    ctx.fillRect(2, 6 - legSwing * 0.5, 5, 7);
+
+    // Cryo-suit torso
+    ctx.translate(0, bob);
+    ctx.fillStyle = '#1e3a5f';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing visor oriented toward facing direction
+    const vx = Math.cos(player.facing) * 5;
+    const vy = Math.sin(player.facing) * 5;
+    ctx.fillStyle = '#38bdf8';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(vx, vy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+
+    // Interaction prompt when near an optical element
+    if (player.nearElementIdx !== -1 && gameState === STATE.PLAYING) {
+      const el = levelData.elements[player.nearElementIdx];
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 25, 41, 0.9)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.fillRect(el.x - 32, el.y - 44, 64, 18);
+      ctx.strokeRect(el.x - 32, el.y - 44, 64, 18);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('[E] Rotate', el.x, el.y - 31);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawFrozenFloor();
@@ -694,6 +842,7 @@
     if (levelData) {
       drawBeams();
       drawElements();
+      drawPlayer();
       drawParticles();
       drawVaultLighting();
       ctx.fillStyle = '#bae6fd';
@@ -731,7 +880,12 @@
     }
   });
 
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
   window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
     if (e.key === 'r' || e.key === 'R') {
       if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
         loadLevel(currentLevelIdx);
@@ -752,11 +906,20 @@
     }
     if (gameState !== STATE.PLAYING) return;
 
-    const el = levelData.elements[selectedIdx];
-    if (e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft') {
-      rotateElement(el, -45);
-    } else if (e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight') {
-      rotateElement(el, 45);
+    if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
+      const targetIdx = player.nearElementIdx !== -1 ? player.nearElementIdx : selectedIdx;
+      const el = levelData.elements[targetIdx];
+      if (el) {
+        rotateElement(el, 45);
+        spawnParticles(el.x, el.y, '#38bdf8', 6);
+      }
+    } else if (e.key === 'q' || e.key === 'Q') {
+      const targetIdx = player.nearElementIdx !== -1 ? player.nearElementIdx : selectedIdx;
+      const el = levelData.elements[targetIdx];
+      if (el) {
+        rotateElement(el, -45);
+        spawnParticles(el.x, el.y, '#38bdf8', 6);
+      }
     } else if (e.key === 'Tab') {
       e.preventDefault();
       selectedIdx = (selectedIdx + 1) % levelData.elements.length;
