@@ -157,7 +157,7 @@
       coolantDrain: src.coolantDrain,
       emitter: { ...src.emitter },
       sensor: { ...src.sensor },
-      elements: src.elements.map((e) => ({ ...e })),
+      elements: src.elements.map((e) => ({ ...e, displayAngle: e.angle })),
       walls: src.walls.map((w) => ({ ...w })),
     };
     coolant = 100;
@@ -436,6 +436,13 @@
     if (gameState !== STATE.PLAYING) return;
 
     updatePlayer(dt);
+
+    // Smoothly interpolate visual rotation for frost-valve cross-filters
+    for (const el of levelData.elements) {
+      if (el.displayAngle === undefined) el.displayAngle = el.angle;
+      let diff = ((el.angle - el.displayAngle + 540) % 360) - 180;
+      el.displayAngle = (el.displayAngle + diff * Math.min(1, 16 * dt) + 360) % 360;
+    }
 
     coolant -= levelData.coolantDrain * dt;
     if (coolant <= 0) {
@@ -722,7 +729,7 @@
         ctx.setLineDash([]);
       }
 
-      ctx.rotate(el.angle * DEG);
+      ctx.rotate((el.displayAngle !== undefined ? el.displayAngle : el.angle) * DEG);
 
       if (el.type === 'mirror') {
         ctx.strokeStyle = '#bae6fd';
@@ -732,16 +739,32 @@
         ctx.lineTo(22, 0);
         ctx.stroke();
       } else if (el.type === 'polarizer') {
+        // Frost-valve cross-filter wheel
         ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.arc(0, 0, 21, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        // Valve spokes (cross-filter)
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+        ctx.lineWidth = 1.5;
+        for (let a = 0; a < 4; a++) {
+          const rad = (a * 90) * DEG;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(rad) * 20, Math.sin(rad) * 20);
+          ctx.stroke();
+        }
+
+        // Primary polarization axis bar
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-14, 0);
-        ctx.lineTo(14, 0);
+        ctx.moveTo(-15, 0);
+        ctx.lineTo(15, 0);
         ctx.stroke();
       } else if (el.type === 'waveplate') {
         ctx.fillStyle = 'rgba(192, 132, 252, 0.18)';
@@ -906,18 +929,19 @@
     }
     if (gameState !== STATE.PLAYING) return;
 
+    const step = e.shiftKey ? 15 : 45;
     if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
       const targetIdx = player.nearElementIdx !== -1 ? player.nearElementIdx : selectedIdx;
       const el = levelData.elements[targetIdx];
       if (el) {
-        rotateElement(el, 45);
+        rotateElement(el, step);
         spawnParticles(el.x, el.y, '#38bdf8', 6);
       }
     } else if (e.key === 'q' || e.key === 'Q') {
       const targetIdx = player.nearElementIdx !== -1 ? player.nearElementIdx : selectedIdx;
       const el = levelData.elements[targetIdx];
       if (el) {
-        rotateElement(el, -45);
+        rotateElement(el, -step);
         spawnParticles(el.x, el.y, '#38bdf8', 6);
       }
     } else if (e.key === 'Tab') {
