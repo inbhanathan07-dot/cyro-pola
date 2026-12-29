@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cryo Polariscope — 2D Optical Puzzle</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>CRYO POLARISCOPE</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="label">LEVEL</span>
+          <span id="hud-level" class="value">1 / 5</span>
+        </div>
+        <div class="stat">
+          <span class="label">COOLANT</span>
+          <div class="bar-wrap">
+            <div id="hud-coolant-bar" class="bar-fill"></div>
+          </div>
+          <span id="hud-coolant-text" class="value">100%</span>
+        </div>
+        <div class="stat">
+          <span class="label">SCORE</span>
+          <span id="hud-score" class="value">0</span>
+        </div>
+        <button id="btn-reset" class="btn-small" title="Reset Level (R)">Reset</button>
+        <button id="btn-pause" class="btn-small" title="Pause (P)">Pause</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="580"></canvas>
+      <div id="overlay" class="overlay hidden">
+        <div class="overlay-card">
+          <h2 id="overlay-title">CRYO POLARISCOPE</h2>
+          <p id="overlay-desc">
+            Align the cryo-mirrors and polarizers so the polarized beam reaches the Cryo-Sensor with matching polarization.
+          </p>
+          <div id="overlay-controls" class="controls-hint">
+            <span><b>Click</b> element: Rotate 45°</span>
+            <span><b>Q / E</b> or <b>← / →</b>: Rotate selected</span>
+            <span><b>R</b>: Reset</span>
+            <span><b>P</b>: Pause</span>
+          </div>
+          <button id="overlay-btn" class="btn-primary">Start Experiment</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

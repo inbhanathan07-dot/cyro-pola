@@ -1,0 +1,702 @@
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const hudLevel = document.getElementById('hud-level');
+  const hudCoolantBar = document.getElementById('hud-coolant-bar');
+  const hudCoolantText = document.getElementById('hud-coolant-text');
+  const hudScore = document.getElementById('hud-score');
+  const btnReset = document.getElementById('btn-reset');
+  const btnPause = document.getElementById('btn-pause');
+
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayDesc = document.getElementById('overlay-desc');
+  const overlayBtn = document.getElementById('overlay-btn');
+
+  const STATE = {
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    GAME_OVER: 'GAME_OVER',
+    VICTORY: 'VICTORY',
+  };
+
+  const DEG = Math.PI / 180;
+
+  function normAngle180(deg) {
+    let a = ((deg % 180) + 180) % 180;
+    return a;
+  }
+
+  function angleDiff180(a, b) {
+    let d = Math.abs(normAngle180(a) - normAngle180(b));
+    return Math.min(d, 180 - d);
+  }
+
+  function polColor(polDeg, intensity) {
+    const hue = 185 + (normAngle180(polDeg) / 180) * 130; // cyan -> violet -> magenta
+    const alpha = Math.max(0.18, Math.min(1, intensity));
+    return `hsla(${hue}, 95%, 65%, ${alpha})`;
+  }
+
+  const LEVELS = [
+    {
+      name: 'Chamber 1: First Reflection',
+      coolantDrain: 2.2,
+      emitter: { x: 120, y: 290, dir: 0, pol: 0 },
+      sensor: { x: 820, y: 150, targetPol: 0, radius: 26 },
+      elements: [
+        { type: 'mirror', x: 460, y: 290, angle: 0, rotatable: true },
+        { type: 'mirror', x: 460, y: 150, angle: 90, rotatable: true },
+      ],
+      walls: [],
+    },
+    {
+      name: 'Chamber 2: Malus Alignment',
+      coolantDrain: 2.6,
+      emitter: { x: 120, y: 440, dir: 0, pol: 0 },
+      sensor: { x: 820, y: 140, targetPol: 45, radius: 26 },
+      elements: [
+        { type: 'mirror', x: 360, y: 440, angle: 45, rotatable: true },
+        { type: 'polarizer', x: 360, y: 280, angle: 0, rotatable: true },
+        { type: 'mirror', x: 360, y: 140, angle: 0, rotatable: true },
+      ],
+      walls: [
+        { x: 520, y: 240, w: 28, h: 240 },
+      ],
+    },
+    {
+      name: 'Chamber 3: Cryo-Waveplate',
+      coolantDrain: 3.0,
+      emitter: { x: 120, y: 150, dir: 0, pol: 0 },
+      sensor: { x: 820, y: 430, targetPol: 90, radius: 26 },
+      elements: [
+        { type: 'waveplate', x: 320, y: 150, angle: 0, rotatable: true, shift: 45 },
+        { type: 'mirror', x: 540, y: 150, angle: 90, rotatable: true },
+        { type: 'waveplate', x: 540, y: 290, angle: 0, rotatable: true, shift: 45 },
+        { type: 'mirror', x: 540, y: 430, angle: 0, rotatable: true },
+      ],
+      walls: [
+        { x: 240, y: 270, w: 200, h: 24 },
+      ],
+    },
+    {
+      name: 'Chamber 4: Birefringent Maze',
+      coolantDrain: 3.4,
+      emitter: { x: 120, y: 460, dir: 0, pol: 45 },
+      sensor: { x: 840, y: 460, targetPol: 135, radius: 26 },
+      elements: [
+        { type: 'mirror', x: 300, y: 460, angle: 0, rotatable: true },
+        { type: 'polarizer', x: 300, y: 300, angle: 45, rotatable: true },
+        { type: 'mirror', x: 300, y: 140, angle: 90, rotatable: true },
+        { type: 'waveplate', x: 490, y: 140, angle: 0, rotatable: true, shift: 45 },
+        { type: 'waveplate', x: 660, y: 140, angle: 0, rotatable: true, shift: 45 },
+        { type: 'mirror', x: 660, y: 140, angle: 0, rotatable: false }, // replaced below
+      ].slice(0, 5).concat([
+        { type: 'mirror', x: 680, y: 140, angle: 0, rotatable: true },
+        { type: 'mirror', x: 680, y: 460, angle: 90, rotatable: true },
+      ]),
+      walls: [
+        { x: 460, y: 240, w: 28, h: 260 },
+      ],
+    },
+    {
+      name: 'Chamber 5: Absolute Zero Lock',
+      coolantDrain: 3.8,
+      emitter: { x: 110, y: 120, dir: 0, pol: 0 },
+      sensor: { x: 110, y: 460, targetPol: 135, radius: 26 },
+      elements: [
+        { type: 'mirror', x: 480, y: 120, angle: 0, rotatable: true },
+        { type: 'waveplate', x: 480, y: 260, angle: 0, rotatable: true, shift: 45 },
+        { type: 'mirror', x: 480, y: 460, angle: 90, rotatable: true },
+        { type: 'polarizer', x: 310, y: 460, angle: 90, rotatable: true },
+        { type: 'waveplate', x: 210, y: 460, angle: 0, rotatable: true, shift: 90 },
+      ],
+      walls: [
+        { x: 220, y: 200, w: 180, h: 24 },
+        { x: 620, y: 180, w: 24, h: 220 },
+      ],
+    },
+  ];
+
+  let gameState = STATE.MENU;
+  let currentLevelIdx = 0;
+  let score = 0;
+  let coolant = 100;
+  let selectedIdx = 0;
+  let levelData = null;
+  let beamSegments = [];
+  let sensorHit = { hit: false, intensity: 0, pol: 0, aligned: false };
+  let lockTimer = 0;
+  let particles = [];
+  let animTime = 0;
+  let lastTime = 0;
+
+  function loadLevel(idx) {
+    const src = LEVELS[idx];
+    levelData = {
+      name: src.name,
+      coolantDrain: src.coolantDrain,
+      emitter: { ...src.emitter },
+      sensor: { ...src.sensor },
+      elements: src.elements.map((e) => ({ ...e })),
+      walls: src.walls.map((w) => ({ ...w })),
+    };
+    coolant = 100;
+    selectedIdx = 0;
+    lockTimer = 0;
+    particles = [];
+    traceBeam();
+    updateHUD();
+  }
+
+  function updateHUD() {
+    hudLevel.textContent = `${currentLevelIdx + 1} / ${LEVELS.length}`;
+    const c = Math.max(0, Math.round(coolant));
+    hudCoolantBar.style.width = `${c}%`;
+    hudCoolantText.textContent = `${c}%`;
+    hudCoolantBar.style.background =
+      c > 35
+        ? 'linear-gradient(90deg, #0ea5e9, #67e8f9)'
+        : 'linear-gradient(90deg, #e11d48, #fb7185)';
+    hudScore.textContent = String(score);
+  }
+
+  function showOverlay(title, desc, btnText) {
+    overlayTitle.textContent = title;
+    overlayDesc.textContent = desc;
+    overlayBtn.textContent = btnText;
+    overlay.classList.remove('hidden');
+  }
+
+  function hideOverlay() {
+    overlay.classList.add('hidden');
+  }
+
+  // Ray-segment vs circle & AABB intersection
+  function intersectCircle(ox, oy, dx, dy, cx, cy, r) {
+    const fx = ox - cx;
+    const fy = oy - cy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - r * r;
+    let disc = b * b - 4 * c;
+    if (disc < 0) return null;
+    disc = Math.sqrt(disc);
+    const t1 = (-b - disc) / 2;
+    const t2 = (-b + disc) / 2;
+    if (t1 > 2) return t1;
+    if (t2 > 2) return t2;
+    return null;
+  }
+
+  function intersectAABB(ox, oy, dx, dy, rect) {
+    const invX = dx !== 0 ? 1 / dx : 1e9;
+    const invY = dy !== 0 ? 1 / dy : 1e9;
+    const t1 = (rect.x - ox) * invX;
+    const t2 = (rect.x + rect.w - ox) * invX;
+    const t3 = (rect.y - oy) * invY;
+    const t4 = (rect.y + rect.h - oy) * invY;
+    const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4));
+    const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4));
+    if (tmax < 0 || tmin > tmax || tmin <= 2) return null;
+    return tmin;
+  }
+
+  function intersectBounds(ox, oy, dx, dy) {
+    let minT = 2000;
+    if (dx > 0) minT = Math.min(minT, (canvas.width - ox) / dx);
+    if (dx < 0) minT = Math.min(minT, -ox / dx);
+    if (dy > 0) minT = Math.min(minT, (canvas.height - oy) / dy);
+    if (dy < 0) minT = Math.min(minT, -oy / dy);
+    return Math.max(0, minT);
+  }
+
+  function traceBeam() {
+    beamSegments = [];
+    sensorHit = { hit: false, intensity: 0, pol: 0, aligned: false };
+
+    let ox = levelData.emitter.x;
+    let oy = levelData.emitter.y;
+    let dirRad = levelData.emitter.dir * DEG;
+    let dx = Math.cos(dirRad);
+    let dy = Math.sin(dirRad);
+    let pol = levelData.emitter.pol;
+    let intensity = 1.0;
+
+    for (let bounce = 0; bounce < 16; bounce++) {
+      if (intensity < 0.08) break;
+
+      let bestT = intersectBounds(ox, oy, dx, dy);
+      let hitType = 'bounds';
+      let hitObj = null;
+
+      // Check walls
+      for (const w of levelData.walls) {
+        const t = intersectAABB(ox, oy, dx, dy, w);
+        if (t !== null && t < bestT) {
+          bestT = t;
+          hitType = 'wall';
+          hitObj = w;
+        }
+      }
+
+      // Check sensor
+      const ts = intersectCircle(
+        ox,
+        oy,
+        dx,
+        dy,
+        levelData.sensor.x,
+        levelData.sensor.y,
+        levelData.sensor.radius
+      );
+      if (ts !== null && ts < bestT) {
+        bestT = ts;
+        hitType = 'sensor';
+        hitObj = levelData.sensor;
+      }
+
+      // Check optical elements
+      for (const el of levelData.elements) {
+        const te = intersectCircle(ox, oy, dx, dy, el.x, el.y, 24);
+        if (te !== null && te < bestT) {
+          bestT = te;
+          hitType = 'element';
+          hitObj = el;
+        }
+      }
+
+      const nx = ox + dx * bestT;
+      const ny = oy + dy * bestT;
+      beamSegments.push({ x1: ox, y1: oy, x2: nx, y2: ny, pol, intensity });
+
+      if (hitType === 'sensor') {
+        const diff = angleDiff180(pol, levelData.sensor.targetPol);
+        const aligned = diff <= 10 && intensity >= 0.45;
+        sensorHit = { hit: true, intensity, pol, aligned };
+        break;
+      }
+
+      if (hitType !== 'element') break;
+
+      // Interact with optical element
+      ox = hitObj.x;
+      oy = hitObj.y;
+
+      if (hitObj.type === 'mirror') {
+        // Mirror surface angle; normal is angle + 90
+        const normRad = (hitObj.angle + 90) * DEG;
+        const nmx = Math.cos(normRad);
+        const nmy = Math.sin(normRad);
+        const dot = dx * nmx + dy * nmy;
+        dx = dx - 2 * dot * nmx;
+        dy = dy - 2 * dot * nmy;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        intensity *= 0.96;
+      } else if (hitObj.type === 'polarizer') {
+        const diff = angleDiff180(pol, hitObj.angle);
+        const malus = Math.pow(Math.cos(diff * DEG), 2);
+        intensity *= malus;
+        pol = normAngle180(hitObj.angle);
+      } else if (hitObj.type === 'waveplate') {
+        pol = normAngle180(pol + (hitObj.shift || 45));
+        intensity *= 0.95;
+      }
+    }
+  }
+
+  function rotateElement(el, deltaDeg) {
+    if (!el || !el.rotatable) return;
+    el.angle = (el.angle + deltaDeg + 360) % 360;
+    traceBeam();
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.5 + Math.random() * 0.4,
+        maxLife: 0.9,
+        color,
+      });
+    }
+  }
+
+  function update(dt) {
+    animTime += dt;
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    if (gameState !== STATE.PLAYING) return;
+
+    coolant -= levelData.coolantDrain * dt;
+    if (coolant <= 0) {
+      coolant = 0;
+      gameState = STATE.GAME_OVER;
+      showOverlay(
+        'THERMAL RUNAWAY',
+        'Cryo-coolant depleted before the polariscope stabilized.',
+        'Retry Chamber'
+      );
+      updateHUD();
+      return;
+    }
+
+    if (sensorHit.aligned) {
+      lockTimer += dt;
+      if (Math.random() < 0.35) {
+        spawnParticles(levelData.sensor.x, levelData.sensor.y, '#34d399', 2);
+      }
+      if (lockTimer >= 0.75) {
+        const bonus = Math.round(coolant * 10);
+        score += 250 + bonus;
+        if (currentLevelIdx < LEVELS.length - 1) {
+          gameState = STATE.LEVEL_COMPLETE;
+          showOverlay(
+            'POLARIZATION LOCKED',
+            `${levelData.name} stabilized! +${250 + bonus} pts`,
+            'Next Chamber'
+          );
+        } else {
+          gameState = STATE.VICTORY;
+          showOverlay(
+            'ALL CHAMBERS STABILIZED',
+            `Cryo Polariscope calibrated! Final Score: ${score}`,
+            'Play Again'
+          );
+        }
+      }
+    } else {
+      lockTimer = Math.max(0, lockTimer - dt * 2);
+    }
+
+    updateHUD();
+  }
+
+  function drawGrid() {
+    ctx.strokeStyle = 'rgba(30, 53, 84, 0.35)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvas.width; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawBeams() {
+    for (const seg of beamSegments) {
+      const col = polColor(seg.pol, seg.intensity);
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4 + seg.intensity * 4;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+
+      // Animated polarization wave ticks
+      const dx = seg.x2 - seg.x1;
+      const dy = seg.y2 - seg.y1;
+      const len = Math.hypot(dx, dy);
+      if (len > 20) {
+        const ux = dx / len;
+        const uy = dy / len;
+        const px = -uy;
+        const py = ux;
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.shadowBlur = 0;
+        const offset = (animTime * 90) % 28;
+        for (let d = offset; d < len; d += 28) {
+          const bx = seg.x1 + ux * d;
+          const by = seg.y1 + uy * d;
+          const amp = 5 * seg.intensity;
+          ctx.beginPath();
+          ctx.moveTo(bx - px * amp, by - py * amp);
+          ctx.lineTo(bx + px * amp, by + py * amp);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawElements() {
+    // Walls
+    for (const w of levelData.walls) {
+      ctx.fillStyle = '#14243b';
+      ctx.strokeStyle = '#2b4c78';
+      ctx.lineWidth = 2;
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Emitter
+    const em = levelData.emitter;
+    ctx.save();
+    ctx.translate(em.x, em.y);
+    ctx.fillStyle = '#0f2744';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`EMIT ${em.pol}°`, 0, 38);
+    ctx.restore();
+
+    // Sensor
+    const sn = levelData.sensor;
+    ctx.save();
+    ctx.translate(sn.x, sn.y);
+    ctx.fillStyle = sensorHit.aligned ? 'rgba(52, 211, 153, 0.25)' : '#0d1b2e';
+    ctx.strokeStyle = sensorHit.aligned ? '#34d399' : '#f59e0b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, sn.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Target polarization indicator line
+    ctx.rotate(sn.targetPol * DEG);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = sensorHit.aligned ? '#34d399' : '#fcd34d';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`SENSOR ${sn.targetPol}°`, sn.x, sn.y + 42);
+
+    // Optical Elements
+    levelData.elements.forEach((el, idx) => {
+      ctx.save();
+      ctx.translate(el.x, el.y);
+
+      if (idx === selectedIdx && gameState === STATE.PLAYING) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.rotate(el.angle * DEG);
+
+      if (el.type === 'mirror') {
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-22, 0);
+        ctx.lineTo(22, 0);
+        ctx.stroke();
+      } else if (el.type === 'polarizer') {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, 0);
+        ctx.stroke();
+      } else if (el.type === 'waveplate') {
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.18)';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-16, -16, 32, 32);
+        ctx.strokeRect(-16, -16, 32, 32);
+      }
+
+      ctx.restore();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'center';
+      const label =
+        el.type === 'mirror'
+          ? `M ${el.angle}°`
+          : el.type === 'polarizer'
+          ? `POL ${el.angle}°`
+          : `λ/4 +${el.shift}°`;
+      ctx.fillText(label, el.x, el.y + 36);
+    });
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawGrid();
+    if (levelData) {
+      drawBeams();
+      drawElements();
+      drawParticles();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 13px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(levelData.name, 16, 26);
+    }
+  }
+
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTime) / 1000 || 0);
+    lastTime = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Input handling
+  canvas.addEventListener('click', (e) => {
+    if (gameState !== STATE.PLAYING) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mx = (e.clientX - rect.left) * scaleX;
+    const my = (e.clientY - rect.top) * scaleY;
+
+    for (let i = 0; i < levelData.elements.length; i++) {
+      const el = levelData.elements[i];
+      if (Math.hypot(mx - el.x, my - el.y) <= 30) {
+        selectedIdx = i;
+        rotateElement(el, 45);
+        spawnParticles(el.x, el.y, '#38bdf8', 6);
+        break;
+      }
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'r' || e.key === 'R') {
+      if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+        loadLevel(currentLevelIdx);
+        gameState = STATE.PLAYING;
+        hideOverlay();
+      }
+      return;
+    }
+    if (e.key === 'p' || e.key === 'P') {
+      if (gameState === STATE.PLAYING) {
+        gameState = STATE.PAUSED;
+        showOverlay('PAUSED', 'Cryo-chamber on standby.', 'Resume');
+      } else if (gameState === STATE.PAUSED) {
+        gameState = STATE.PLAYING;
+        hideOverlay();
+      }
+      return;
+    }
+    if (gameState !== STATE.PLAYING) return;
+
+    const el = levelData.elements[selectedIdx];
+    if (e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft') {
+      rotateElement(el, -45);
+    } else if (e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight') {
+      rotateElement(el, 45);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      selectedIdx = (selectedIdx + 1) % levelData.elements.length;
+    }
+  });
+
+  btnReset.addEventListener('click', () => {
+    if (gameState === STATE.MENU) return;
+    loadLevel(currentLevelIdx);
+    gameState = STATE.PLAYING;
+    hideOverlay();
+  });
+
+  btnPause.addEventListener('click', () => {
+    if (gameState === STATE.PLAYING) {
+      gameState = STATE.PAUSED;
+      showOverlay('PAUSED', 'Cryo-chamber on standby.', 'Resume');
+    } else if (gameState === STATE.PAUSED) {
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    }
+  });
+
+  overlayBtn.addEventListener('click', () => {
+    if (gameState === STATE.MENU) {
+      currentLevelIdx = 0;
+      score = 0;
+      loadLevel(currentLevelIdx);
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    } else if (gameState === STATE.PAUSED) {
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    } else if (gameState === STATE.LEVEL_COMPLETE) {
+      currentLevelIdx++;
+      loadLevel(currentLevelIdx);
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    } else if (gameState === STATE.GAME_OVER) {
+      loadLevel(currentLevelIdx);
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    } else if (gameState === STATE.VICTORY) {
+      currentLevelIdx = 0;
+      score = 0;
+      loadLevel(currentLevelIdx);
+      gameState = STATE.PLAYING;
+      hideOverlay();
+    }
+  });
+
+  // Init
+  loadLevel(0);
+  showOverlay(
+    'CRYO POLARISCOPE',
+    'Align the cryo-mirrors, polarizers, and waveplates so the polarized beam hits the Cryo-Sensor with matching angle before coolant runs out.',
+    'Start Experiment'
+  );
+  requestAnimationFrame(loop);
+})();
