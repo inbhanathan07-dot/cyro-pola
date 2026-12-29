@@ -58,7 +58,23 @@
             <span><b>R</b>: Reset</span>
             <span><b>P</b>: Pause</span>
           </div>
-          <button id="overlay-btn" class="btn-primary">Start Experiment</button>
+          <div id="menu-actions" class="menu-actions">
+            <button id="overlay-btn" class="btn-primary">Play</button>
+            <button id="btn-level-select" class="btn-secondary">Level Select</button>
+            <button id="btn-settings" class="btn-secondary">Settings</button>
+          </div>
+          <div id="level-select-panel" class="subpanel hidden"></div>
+          <div id="settings-panel" class="subpanel hidden">
+            <div class="setting-row">
+              <span>Audio</span>
+              <button id="settings-mute" class="btn-small">Mute</button>
+            </div>
+            <div class="setting-row">
+              <span>Volume</span>
+              <input id="settings-volume" type="range" min="0" max="1" step="0.05" value="0.5" />
+            </div>
+            <button id="settings-back" class="btn-secondary">Back</button>
+          </div>
         </div>
       </div>
     </main>

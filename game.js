@@ -93,6 +93,14 @@
   const overlayTitle = document.getElementById('overlay-title');
   const overlayDesc = document.getElementById('overlay-desc');
   const overlayBtn = document.getElementById('overlay-btn');
+  const menuActions = document.getElementById('menu-actions');
+  const btnLevelSelect = document.getElementById('btn-level-select');
+  const btnSettings = document.getElementById('btn-settings');
+  const levelSelectPanel = document.getElementById('level-select-panel');
+  const settingsPanel = document.getElementById('settings-panel');
+  const settingsMute = document.getElementById('settings-mute');
+  const settingsVolume = document.getElementById('settings-volume');
+  const settingsBack = document.getElementById('settings-back');
 
   const STATE = {
     MENU: 'MENU',
@@ -322,6 +330,12 @@
     overlayTitle.textContent = title;
     overlayDesc.textContent = desc;
     overlayBtn.textContent = btnText;
+    menuActions.classList.remove('hidden');
+    levelSelectPanel.classList.add('hidden');
+    settingsPanel.classList.add('hidden');
+    const isMenu = gameState === STATE.MENU;
+    btnLevelSelect.style.display = isMenu ? 'inline-block' : 'none';
+    btnSettings.style.display = isMenu ? 'inline-block' : 'none';
     overlay.classList.remove('hidden');
   }
 
@@ -1530,6 +1544,56 @@
     if (masterGain && audioCtx && !isMuted) {
       masterGain.gain.setValueAtTime(volume, audioCtx.currentTime);
     }
+  });
+
+  btnLevelSelect.addEventListener('click', () => {
+    menuActions.classList.add('hidden');
+    levelSelectPanel.innerHTML = '';
+    LEVELS.forEach((lvl, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn-secondary';
+      btn.textContent = `${idx + 1}. ${lvl.name}`;
+      btn.addEventListener('click', () => {
+        initAudio();
+        currentLevelIdx = idx;
+        score = 0;
+        loadLevel(idx);
+        gameState = STATE.PLAYING;
+        hideOverlay();
+      });
+      levelSelectPanel.appendChild(btn);
+    });
+    const backBtn = document.createElement('button');
+    backBtn.className = 'btn-small';
+    backBtn.textContent = 'Back';
+    backBtn.addEventListener('click', () => {
+      levelSelectPanel.classList.add('hidden');
+      menuActions.classList.remove('hidden');
+    });
+    levelSelectPanel.appendChild(backBtn);
+    levelSelectPanel.classList.remove('hidden');
+  });
+
+  btnSettings.addEventListener('click', () => {
+    menuActions.classList.add('hidden');
+    settingsMute.textContent = isMuted ? 'Unmute' : 'Mute';
+    settingsVolume.value = String(volume);
+    settingsPanel.classList.remove('hidden');
+  });
+
+  settingsBack.addEventListener('click', () => {
+    settingsPanel.classList.add('hidden');
+    menuActions.classList.remove('hidden');
+  });
+
+  settingsMute.addEventListener('click', () => {
+    btnMute.click();
+    settingsMute.textContent = isMuted ? 'Unmute' : 'Mute';
+  });
+
+  settingsVolume.addEventListener('input', (e) => {
+    volumeSlider.value = e.target.value;
+    volumeSlider.dispatchEvent(new Event('input'));
   });
 
   overlayBtn.addEventListener('click', () => {
