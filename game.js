@@ -134,6 +134,8 @@
   let score = 0;
   let coolant = 100;
   let movesLeft = 10;
+  let objectiveRefunded = false;
+  let floatingTexts = [];
   let selectedIdx = 0;
   let levelData = null;
   let beamSegments = [];
@@ -169,6 +171,8 @@
     };
     coolant = 100;
     movesLeft = src.maxMoves || 10;
+    objectiveRefunded = false;
+    floatingTexts = [];
     selectedIdx = 0;
     lockTimer = 0;
     particles = [];
@@ -454,6 +458,14 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
+    // Update floating refund texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     if (gameState !== STATE.PLAYING) return;
 
     updatePlayer(dt);
@@ -479,6 +491,21 @@
     }
 
     if (sensorHit.aligned) {
+      if (!objectiveRefunded) {
+        objectiveRefunded = true;
+        const refund = 2;
+        movesLeft += refund;
+        spawnParticles(levelData.sensor.x, levelData.sensor.y, '#34d399', 18);
+        floatingTexts.push({
+          x: levelData.sensor.x,
+          y: levelData.sensor.y - 34,
+          vy: -38,
+          text: `+${refund} MOVES REFUNDED`,
+          life: 1.4,
+          maxLife: 1.4,
+        });
+        updateHUD();
+      }
       lockTimer += dt;
       if (Math.random() < 0.35) {
         spawnParticles(levelData.sensor.x, levelData.sensor.y, '#34d399', 2);
@@ -900,6 +927,18 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = '#34d399';
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 10;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
   }
 
   function drawPlayer() {
@@ -1005,6 +1044,14 @@
 
   // Input handling
   canvas.addEventListener('click', (e) => {
+    // Update floating refund texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     if (gameState !== STATE.PLAYING) return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -1047,6 +1094,14 @@
       }
       return;
     }
+    // Update floating refund texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     if (gameState !== STATE.PLAYING) return;
 
     const step = e.shiftKey ? 15 : 45;
