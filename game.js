@@ -295,8 +295,9 @@
 
       if (hitType === 'sensor') {
         const diff = angleDiff180(pol, levelData.sensor.targetPol);
-        const aligned = diff <= 10 && intensity >= 0.45;
-        sensorHit = { hit: true, intensity, pol, aligned };
+        const exactMatch = diff <= 2 && intensity >= 0.45;
+        const aligned = exactMatch;
+        sensorHit = { hit: true, intensity, pol, diff: Math.round(diff), aligned };
         break;
       }
 
@@ -603,9 +604,16 @@
       ctx.fillStyle = grad;
       ctx.fillRect(b.x, b.y, b.w, b.h);
 
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = sensorHit.aligned
+        ? 'rgba(52, 211, 153, 0.85)'
+        : 'rgba(186, 230, 253, 0.35)';
+      ctx.lineWidth = sensorHit.aligned ? 2.5 : 1.5;
+      if (sensorHit.aligned) {
+        ctx.shadowColor = '#34d399';
+        ctx.shadowBlur = 14;
+      }
       ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.shadowBlur = 0;
 
       // Glowing photoelastic stress lines reacting to filter rotation
       ctx.beginPath();
@@ -947,6 +955,23 @@
       ctx.font = '600 13px sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(levelData.name, 30, 38);
+
+      // Clear alignment status feedback
+      ctx.textAlign = 'right';
+      if (sensorHit.aligned) {
+        ctx.fillStyle = '#34d399';
+        ctx.fillText('ALIGNMENT: EXACT MATCH — LOCKING', canvas.width - 30, 38);
+      } else if (sensorHit.hit) {
+        ctx.fillStyle = '#fb7185';
+        ctx.fillText(
+          `MISALIGNED: Δ${sensorHit.diff}° (Target ${levelData.sensor.targetPol}°)`,
+          canvas.width - 30,
+          38
+        );
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('BEAM: NOT REACHING SENSOR', canvas.width - 30, 38);
+      }
     }
   }
 
