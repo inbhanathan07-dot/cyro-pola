@@ -386,8 +386,13 @@
   }
 
   function rotateElement(el, deltaDeg) {
-    if (!el || !el.rotatable || movesLeft <= 0) return;
-    el.angle = (el.angle + deltaDeg + 360) % 360;
+    if (!el || !el.rotatable || movesLeft <= 0 || gameState !== STATE.PLAYING) return;
+    let nextAngle = (el.angle + deltaDeg + 360) % 360;
+    if (el.minAngle !== undefined && el.maxAngle !== undefined) {
+      nextAngle = Math.max(el.minAngle, Math.min(el.maxAngle, nextAngle));
+      if (nextAngle === el.angle) return;
+    }
+    el.angle = nextAngle;
     movesLeft = Math.max(0, movesLeft - 1);
     traceBeam();
     updateHUD();
@@ -415,6 +420,19 @@
         color,
       });
     }
+  }
+
+  function resolveCircleCircle(cx, cy, r, ox, oy, or) {
+    const dx = cx - ox;
+    const dy = cy - oy;
+    const dist = Math.hypot(dx, dy);
+    const minDist = r + or;
+    if (dist >= minDist || dist === 0) return { x: cx, y: cy };
+    const overlap = minDist - dist;
+    return {
+      x: cx + (dx / dist) * overlap,
+      y: cy + (dy / dist) * overlap,
+    };
   }
 
   function resolveCircleAABB(cx, cy, r, rect) {
@@ -455,19 +473,49 @@
     player.vx += (ix * player.speed - player.vx) * Math.min(1, accel * dt);
     player.vy += (iy * player.speed - player.vy) * Math.min(1, accel * dt);
 
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-
-    // Keep inside vault pipe boundaries
+    // Sub-stepped movement for accurate collision detection
+    const steps = 2;
+    const subDt = dt / steps;
     const margin = 26 + player.radius;
-    player.x = Math.max(margin, Math.min(canvas.width - margin, player.x));
-    player.y = Math.max(margin, Math.min(canvas.height - margin, player.y));
 
-    // Collide with ice walls
-    for (const w of levelData.walls) {
-      const res = resolveCircleAABB(player.x, player.y, player.radius, w);
-      player.x = res.x;
-      player.y = res.y;
+    for (let s = 0; s < steps; s++) {
+      player.x += player.vx * subDt;
+      player.y += player.vy * subDt;
+
+      player.x = Math.max(margin, Math.min(canvas.width - margin, player.x));
+      player.y = Math.max(margin, Math.min(canvas.height - margin, player.y));
+
+      // Collide with ice walls (two passes for corner stability)
+      for (let pass = 0; pass < 2; pass++) {
+        for (const w of levelData.walls) {
+          const res = resolveCircleAABB(player.x, player.y, player.radius, w);
+          player.x = res.x;
+          player.y = res.y;
+        }
+      }
+
+      // Collide with emitter & sensor pedestals
+      const emRes = resolveCircleCircle(
+        player.x,
+        player.y,
+        player.radius,
+        levelData.emitter.x,
+        levelData.emitter.y,
+        20
+      );
+      player.x = emRes.x;
+      player.y = emRes.y;
+
+      const snRes = resolveCircleCircle(
+        player.x,
+        player.y,
+        player.radius,
+        levelData.sensor.x,
+        levelData.sensor.y,
+        levelData.sensor.radius - 2
+      );
+      player.x = snRes.x;
+      player.y = snRes.y;
     }
 
     // Check brittle frost fracture hazards
@@ -1280,6 +1328,10 @@
         break;
       }
     }
+  });
+
+  window.addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
   });
 
   window.addEventListener('keyup', (e) => {
