@@ -46,19 +46,19 @@
 
   const LEVELS = [
     {
-      name: 'Chamber 1: First Reflection',
-      coolantDrain: 2.2,
-      maxMoves: 6,
+      name: 'Chamber 1: Tutorial — Filter & Alignment',
+      coolantDrain: 1.5,
+      maxMoves: 8,
+      tutorialHint: 'Walk near an optic & press [E] (or Click) to rotate. Align Polarizer to 45°!',
       emitter: { x: 120, y: 290, dir: 0, pol: 0 },
-      sensor: { x: 820, y: 150, targetPol: 0, radius: 26 },
+      sensor: { x: 820, y: 150, targetPol: 45, radius: 26 },
       elements: [
-        { type: 'mirror', x: 460, y: 290, angle: 0, rotatable: true },
-        { type: 'mirror', x: 460, y: 150, angle: 90, rotatable: true },
+        { type: 'polarizer', x: 300, y: 290, angle: 0, rotatable: true },
+        { type: 'mirror', x: 520, y: 290, angle: 90, rotatable: true },
+        { type: 'mirror', x: 520, y: 150, angle: 0, rotatable: true },
       ],
       walls: [],
-      hazards: [
-        { x: 290, y: 360, r: 30 },
-      ],
+      hazards: [],
     },
     {
       name: 'Chamber 2: Malus Alignment',
@@ -183,6 +183,7 @@
     levelData = {
       name: src.name,
       coolantDrain: src.coolantDrain,
+      tutorialHint: src.tutorialHint || '',
       emitter: { ...src.emitter },
       sensor: { ...src.sensor },
       elements: src.elements.map((e) => ({ ...e, displayAngle: e.angle })),
@@ -1083,10 +1084,12 @@
       drawPlayer();
       drawParticles();
       drawVaultLighting();
-      ctx.fillStyle = '#bae6fd';
-      ctx.font = '600 13px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(levelData.name, 30, 38);
+      if (levelData.tutorialHint) {
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+        ctx.font = '500 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(levelData.tutorialHint, canvas.width * 0.5, canvas.height - 34);
+      }
 
       // Clear alignment status feedback
       ctx.textAlign = 'right';
