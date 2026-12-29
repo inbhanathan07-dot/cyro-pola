@@ -575,6 +575,65 @@
     }
   }
 
+  function drawIceBridges() {
+    // Transparent ice bridges spanning the cryo-vault
+    const bridges = [
+      { x: 180, y: 110, w: 600, h: 46 },
+      { x: 180, y: 420, w: 600, h: 46 },
+    ];
+
+    // Average polarizer angle drives photoelastic stress fringe phase
+    let filterAngle = 0;
+    let polCount = 0;
+    for (const el of levelData.elements) {
+      if (el.type === 'polarizer') {
+        filterAngle += el.displayAngle !== undefined ? el.displayAngle : el.angle;
+        polCount++;
+      }
+    }
+    const stressPhase = polCount > 0 ? (filterAngle / polCount) * DEG : animTime * 0.4;
+
+    for (const b of bridges) {
+      ctx.save();
+      // Translucent ice bridge deck
+      const grad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+      grad.addColorStop(0, 'rgba(186, 230, 253, 0.14)');
+      grad.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)');
+      grad.addColorStop(1, 'rgba(186, 230, 253, 0.14)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+      // Glowing photoelastic stress lines reacting to filter rotation
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.clip();
+
+      for (let i = 0; i < 8; i++) {
+        const sx = b.x + (i + 0.5) * (b.w / 8);
+        const hue = (180 + Math.sin(stressPhase * 2 + i * 0.7) * 85 + 360) % 360;
+        const alpha = 0.25 + 0.3 * Math.abs(Math.cos(stressPhase + i * 0.5));
+        ctx.strokeStyle = `hsla(${hue}, 95%, 68%, ${alpha})`;
+        ctx.shadowColor = `hsla(${hue}, 95%, 68%, 0.7)`;
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx - 28, b.y);
+        ctx.quadraticCurveTo(
+          sx + Math.sin(stressPhase + i) * 24,
+          b.y + b.h * 0.5,
+          sx + 28,
+          b.y + b.h
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function drawVaultLighting() {
     // Ambient cryo-vault vignette
     const vig = ctx.createRadialGradient(
@@ -708,6 +767,21 @@
     ctx.lineTo(14, 0);
     ctx.stroke();
     ctx.restore();
+
+    // Sensor alignment halo
+    if (sensorHit.aligned) {
+      const pulse = 1 + Math.sin(animTime * 10) * 0.12;
+      ctx.save();
+      ctx.translate(sn.x, sn.y);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, (sn.radius + 8) * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.fillStyle = sensorHit.aligned ? '#34d399' : '#fcd34d';
     ctx.font = 'bold 11px sans-serif';
@@ -863,6 +937,7 @@
     drawFrozenFloor();
     drawCryoPipes();
     if (levelData) {
+      drawIceBridges();
       drawBeams();
       drawElements();
       drawPlayer();
