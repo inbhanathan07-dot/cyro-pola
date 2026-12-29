@@ -391,21 +391,122 @@
     updateHUD();
   }
 
-  function drawGrid() {
-    ctx.strokeStyle = 'rgba(30, 53, 84, 0.35)';
+  function drawFrozenFloor() {
+    // Deep frozen vault base gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    bgGrad.addColorStop(0, '#040b16');
+    bgGrad.addColorStop(0.5, '#071426');
+    bgGrad.addColorStop(1, '#040a14');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle ice tile grid with alternating frost sheen
+    const tile = 40;
+    for (let x = 0; x < canvas.width; x += tile) {
+      for (let y = 0; y < canvas.height; y += tile) {
+        const checker = ((x / tile) + (y / tile)) % 2 === 0;
+        ctx.fillStyle = checker
+          ? 'rgba(56, 189, 248, 0.025)'
+          : 'rgba(186, 230, 253, 0.012)';
+        ctx.fillRect(x, y, tile, tile);
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
     ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += 40) {
+    for (let x = 0; x <= canvas.width; x += tile) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, canvas.height);
       ctx.stroke();
     }
-    for (let y = 0; y <= canvas.height; y += 40) {
+    for (let y = 0; y <= canvas.height; y += tile) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(canvas.width, y);
       ctx.stroke();
     }
+
+    // Deterministic ice cracks on the floor
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
+    ctx.lineWidth = 1;
+    const cracks = [
+      [140, 180, 195, 210, 230, 195],
+      [620, 120, 670, 155, 710, 140],
+      [340, 390, 395, 420, 430, 455],
+      [740, 380, 790, 415, 835, 395],
+    ];
+    for (const c of cracks) {
+      ctx.beginPath();
+      ctx.moveTo(c[0], c[1]);
+      ctx.lineTo(c[2], c[3]);
+      ctx.lineTo(c[4], c[5]);
+      ctx.stroke();
+    }
+  }
+
+  function drawCryoPipes() {
+    // Top & bottom cryogenic coolant conduits
+    const pipeYPositions = [14, canvas.height - 14];
+    for (const py of pipeYPositions) {
+      const grad = ctx.createLinearGradient(0, py - 8, 0, py + 8);
+      grad.addColorStop(0, '#0f253e');
+      grad.addColorStop(0.45, '#38bdf8');
+      grad.addColorStop(1, '#091728');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, py - 6, canvas.width, 12);
+
+      // Pipe joints & frost rings
+      for (let x = 80; x < canvas.width; x += 160) {
+        ctx.fillStyle = '#1e3a5f';
+        ctx.fillRect(x - 5, py - 9, 10, 18);
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 5, py - 9, 10, 18);
+      }
+    }
+
+    // Left & right vertical cryo manifolds
+    const pipeXPositions = [14, canvas.width - 14];
+    for (const px of pipeXPositions) {
+      const grad = ctx.createLinearGradient(px - 8, 0, px + 8, 0);
+      grad.addColorStop(0, '#091728');
+      grad.addColorStop(0.5, '#22d3ee');
+      grad.addColorStop(1, '#0f253e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(px - 6, 0, 12, canvas.height);
+    }
+  }
+
+  function drawVaultLighting() {
+    // Ambient cryo-vault vignette
+    const vig = ctx.createRadialGradient(
+      canvas.width * 0.5,
+      canvas.height * 0.5,
+      180,
+      canvas.width * 0.5,
+      canvas.height * 0.5,
+      canvas.width * 0.7
+    );
+    vig.addColorStop(0, 'rgba(56, 189, 248, 0.03)');
+    vig.addColorStop(1, 'rgba(2, 6, 14, 0.55)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle drifting cryo-mist along the floor
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const mx = ((animTime * (14 + i * 5) + i * 260) % (canvas.width + 200)) - 100;
+      const my = 110 + i * 125;
+      const mist = ctx.createRadialGradient(mx, my, 10, mx, my, 130);
+      mist.addColorStop(0, 'rgba(186, 230, 253, 0.045)');
+      mist.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.fillStyle = mist;
+      ctx.beginPath();
+      ctx.arc(mx, my, 130, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawBeams() {
@@ -449,13 +550,27 @@
   }
 
   function drawElements() {
-    // Walls
+    // Ice Walls
     for (const w of levelData.walls) {
-      ctx.fillStyle = '#14243b';
-      ctx.strokeStyle = '#2b4c78';
-      ctx.lineWidth = 2;
+      const iceGrad = ctx.createLinearGradient(w.x, w.y, w.x + w.w, w.y + w.h);
+      iceGrad.addColorStop(0, 'rgba(125, 211, 252, 0.38)');
+      iceGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.22)');
+      iceGrad.addColorStop(1, 'rgba(14, 116, 144, 0.42)');
+      ctx.fillStyle = iceGrad;
       ctx.fillRect(w.x, w.y, w.w, w.h);
+
+      // Crystalline specular edge
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2;
       ctx.strokeRect(w.x, w.y, w.w, w.h);
+
+      // Inner frost facet line
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(w.x + 3, w.y + 3);
+      ctx.lineTo(w.x + w.w - 3, w.y + w.h - 3);
+      ctx.stroke();
     }
 
     // Emitter
@@ -574,15 +689,17 @@
 
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawGrid();
+    drawFrozenFloor();
+    drawCryoPipes();
     if (levelData) {
       drawBeams();
       drawElements();
       drawParticles();
-      ctx.fillStyle = '#94a3b8';
+      drawVaultLighting();
+      ctx.fillStyle = '#bae6fd';
       ctx.font = '600 13px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(levelData.name, 16, 26);
+      ctx.fillText(levelData.name, 30, 38);
     }
   }
 
