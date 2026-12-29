@@ -6,6 +6,7 @@
 
   const hudLevel = document.getElementById('hud-level');
   const hudMoves = document.getElementById('hud-moves');
+  const hudObjectives = document.getElementById('hud-objectives');
   const hudCoolantBar = document.getElementById('hud-coolant-bar');
   const hudCoolantText = document.getElementById('hud-coolant-text');
   const hudScore = document.getElementById('hud-score');
@@ -238,6 +239,7 @@
 
   let gameState = STATE.MENU;
   let currentLevelIdx = 0;
+  let completedObjectives = 0;
   let score = 0;
   let coolant = 100;
   let movesLeft = 10;
@@ -305,6 +307,7 @@
     hudLevel.textContent = `${currentLevelIdx + 1} / ${LEVELS.length}`;
     hudMoves.textContent = String(movesLeft);
     hudMoves.style.color = movesLeft <= 2 ? '#fb7185' : '#e2e8f0';
+    hudObjectives.textContent = `${completedObjectives} / ${LEVELS.length}`;
     const c = Math.max(0, Math.round(coolant));
     hudCoolantBar.style.width = `${c}%`;
     hudCoolantText.textContent = `${c}%`;
@@ -742,6 +745,7 @@
       }
       if (lockTimer >= 0.75) {
         sfxVictory();
+        completedObjectives = Math.max(completedObjectives, currentLevelIdx + 1);
         const bonus = Math.round(coolant * 10);
         score += 250 + bonus;
         if (currentLevelIdx < LEVELS.length - 1) {
@@ -1532,6 +1536,7 @@
     initAudio();
     if (gameState === STATE.MENU) {
       currentLevelIdx = 0;
+      completedObjectives = 0;
       score = 0;
       loadLevel(currentLevelIdx);
       gameState = STATE.PLAYING;
@@ -1550,6 +1555,7 @@
       hideOverlay();
     } else if (gameState === STATE.VICTORY) {
       currentLevelIdx = 0;
+      completedObjectives = 0;
       score = 0;
       loadLevel(currentLevelIdx);
       gameState = STATE.PLAYING;
