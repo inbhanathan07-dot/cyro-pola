@@ -93,6 +93,7 @@
   const overlayTitle = document.getElementById('overlay-title');
   const overlayDesc = document.getElementById('overlay-desc');
   const overlayBtn = document.getElementById('overlay-btn');
+  const btnContinue = document.getElementById('btn-continue');
   const menuActions = document.getElementById('menu-actions');
   const btnLevelSelect = document.getElementById('btn-level-select');
   const btnSettings = document.getElementById('btn-settings');
@@ -247,8 +248,35 @@
 
   let gameState = STATE.MENU;
   let currentLevelIdx = 0;
+  let unlockedLevel = 0;
   let completedObjectives = 0;
   let score = 0;
+
+  const STORAGE_KEY = 'cryo_polariscope_progress';
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        unlockedLevel = Math.max(0, Math.min(LEVELS.length - 1, data.unlockedLevel || 0));
+        completedObjectives = Math.max(0, Math.min(LEVELS.length, data.completedObjectives || 0));
+      }
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ unlockedLevel, completedObjectives })
+      );
+    } catch (_) {
+      // Ignore storage errors
+    }
+  }
   let coolant = 100;
   let movesLeft = 10;
   let objectiveRefunded = false;
@@ -336,6 +364,12 @@
     const isMenu = gameState === STATE.MENU;
     btnLevelSelect.style.display = isMenu ? 'inline-block' : 'none';
     btnSettings.style.display = isMenu ? 'inline-block' : 'none';
+    if (isMenu && unlockedLevel > 0) {
+      btnContinue.classList.remove('hidden');
+      btnContinue.textContent = `Continue (Ch. ${unlockedLevel + 1})`;
+    } else {
+      btnContinue.classList.add('hidden');
+    }
     overlay.classList.remove('hidden');
   }
 
@@ -760,6 +794,8 @@
       if (lockTimer >= 0.75) {
         sfxVictory();
         completedObjectives = Math.max(completedObjectives, currentLevelIdx + 1);
+        unlockedLevel = Math.max(unlockedLevel, Math.min(LEVELS.length - 1, currentLevelIdx + 1));
+        saveProgress();
         const bonus = Math.round(coolant * 10);
         score += 250 + bonus;
         if (currentLevelIdx < LEVELS.length - 1) {
@@ -1552,8 +1588,12 @@
     LEVELS.forEach((lvl, idx) => {
       const btn = document.createElement('button');
       btn.className = 'btn-secondary';
-      btn.textContent = `${idx + 1}. ${lvl.name}`;
+      const locked = idx > unlockedLevel;
+      btn.textContent = locked ? `🔒 ${idx + 1}. ${lvl.name}` : `${idx + 1}. ${lvl.name}`;
+      btn.disabled = locked;
+      if (locked) btn.style.opacity = '0.45';
       btn.addEventListener('click', () => {
+        if (locked) return;
         initAudio();
         currentLevelIdx = idx;
         score = 0;
@@ -1596,6 +1636,15 @@
     volumeSlider.dispatchEvent(new Event('input'));
   });
 
+  btnContinue.addEventListener('click', () => {
+    initAudio();
+    currentLevelIdx = unlockedLevel;
+    score = 0;
+    loadLevel(currentLevelIdx);
+    gameState = STATE.PLAYING;
+    hideOverlay();
+  });
+
   overlayBtn.addEventListener('click', () => {
     initAudio();
     if (gameState === STATE.MENU) {
@@ -1628,6 +1677,7 @@
   });
 
   // Init
+  loadProgress();
   loadLevel(0);
   showOverlay(
     'CRYO POLARISCOPE',
