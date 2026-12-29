@@ -56,6 +56,9 @@
         { type: 'mirror', x: 460, y: 150, angle: 90, rotatable: true },
       ],
       walls: [],
+      hazards: [
+        { x: 290, y: 360, r: 30 },
+      ],
     },
     {
       name: 'Chamber 2: Malus Alignment',
@@ -70,6 +73,10 @@
       ],
       walls: [
         { x: 520, y: 240, w: 28, h: 240 },
+      ],
+      hazards: [
+        { x: 240, y: 290, r: 30 },
+        { x: 640, y: 310, r: 30 },
       ],
     },
     {
@@ -86,6 +93,10 @@
       ],
       walls: [
         { x: 240, y: 270, w: 200, h: 24 },
+      ],
+      hazards: [
+        { x: 420, y: 380, r: 32 },
+        { x: 680, y: 250, r: 30 },
       ],
     },
     {
@@ -108,6 +119,10 @@
       walls: [
         { x: 460, y: 240, w: 28, h: 260 },
       ],
+      hazards: [
+        { x: 210, y: 260, r: 30 },
+        { x: 560, y: 320, r: 32 },
+      ],
     },
     {
       name: 'Chamber 5: Absolute Zero Lock',
@@ -125,6 +140,10 @@
       walls: [
         { x: 220, y: 200, w: 180, h: 24 },
         { x: 620, y: 180, w: 24, h: 220 },
+      ],
+      hazards: [
+        { x: 350, y: 340, r: 32 },
+        { x: 550, y: 200, r: 30 },
       ],
     },
   ];
@@ -168,6 +187,7 @@
       sensor: { ...src.sensor },
       elements: src.elements.map((e) => ({ ...e, displayAngle: e.angle })),
       walls: src.walls.map((w) => ({ ...w })),
+      hazards: (src.hazards || []).map((h) => ({ ...h })),
     };
     coolant = 100;
     movesLeft = src.maxMoves || 10;
@@ -428,6 +448,20 @@
       const res = resolveCircleAABB(player.x, player.y, player.radius, w);
       player.x = res.x;
       player.y = res.y;
+    }
+
+    // Check brittle frost fracture hazards
+    for (const h of levelData.hazards) {
+      if (Math.hypot(player.x - h.x, player.y - h.y) < player.radius + h.r - 4) {
+        spawnParticles(player.x, player.y, '#fb7185', 22);
+        gameState = STATE.GAME_OVER;
+        showOverlay(
+          'ICE FRACTURE',
+          'You stepped onto a brittle frost fracture and shattered the vault floor.',
+          'Retry Chamber'
+        );
+        return;
+      }
     }
 
     // Find nearest rotatable optical element within interaction range
@@ -760,6 +794,44 @@
     }
   }
 
+  function drawHazards() {
+    for (const h of levelData.hazards) {
+      const pulse = 0.55 + 0.45 * Math.sin(animTime * 5);
+      ctx.save();
+      ctx.translate(h.x, h.y);
+
+      // Warning ring
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.12 + 0.1 * pulse})`;
+      ctx.strokeStyle = `rgba(251, 113, 133, ${0.5 + 0.45 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Animated fracture cracks
+      ctx.strokeStyle = `rgba(254, 205, 211, ${0.55 + 0.35 * pulse})`;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) {
+        const a = (i * 72 + Math.sin(animTime * 2 + i) * 4) * DEG;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (h.r * 0.55), Math.sin(a) * (h.r * 0.55));
+        ctx.lineTo(Math.cos(a + 0.25) * (h.r * 0.9), Math.sin(a + 0.25) * (h.r * 0.9));
+        ctx.stroke();
+      }
+
+      // Warning label
+      ctx.fillStyle = '#fda4af';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BRITTLE ICE', 0, h.r + 12);
+      ctx.restore();
+    }
+  }
+
   function drawElements() {
     // Ice Walls
     for (const w of levelData.walls) {
@@ -1005,6 +1077,7 @@
     drawCryoPipes();
     if (levelData) {
       drawIceBridges();
+      drawHazards();
       drawBeams();
       drawElements();
       drawPlayer();
