@@ -572,6 +572,19 @@
   function update(dt) {
     animTime += dt;
 
+    // Ambient drifting cryo-motes (glowing ice particles)
+    if (Math.random() < 0.25 && particles.length < 60) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -8 - Math.random() * 14,
+        life: 1.6 + Math.random() * 1.2,
+        maxLife: 2.8,
+        color: Math.random() < 0.5 ? '#bae6fd' : '#67e8f9',
+      });
+    }
+
     // Update particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -860,6 +873,14 @@
 
   function drawBeams() {
     for (const seg of beamSegments) {
+      // Ice reflection shimmer on floor beneath beam
+      ctx.strokeStyle = polColor(seg.pol, seg.intensity * 0.14);
+      ctx.lineWidth = 10 + seg.intensity * 6;
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1 + 6);
+      ctx.lineTo(seg.x2, seg.y2 + 6);
+      ctx.stroke();
+
       const col = polColor(seg.pol, seg.intensity);
       ctx.save();
       ctx.strokeStyle = col;
